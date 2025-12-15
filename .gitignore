@@ -1,0 +1,108 @@
+# =============================================================================
+# LLM Reliability Observatory - .gitignore
+# =============================================================================
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+ENV/
+env/
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+parts/
+var/
+sdist/
+develop-eggs/
+.installed.cfg
+lib/
+lib64/
+*.manifest
+*.spec
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+.DS_Store
+Thumbs.db
+
+# Environment & Secrets (NEVER COMMIT!)
+.env
+.env.*
+*.env
+!env.template
+.envrc
+secrets/
+*.pem
+*.key
+*.p12
+
+# GCP Credentials (CRITICAL - NEVER COMMIT!)
+service-account*.json
+credentials*.json
+*-credentials.json
+gcp-key*.json
+application_default_credentials.json
+keyfile*.json
+
+# Datadog (API keys may be in these)
+!datadog/*.json
+!datadog/*.yaml
+
+# Logs
+*.log
+logs/
+*.out
+*.err
+nohup.out
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+.hypothesis/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Docker
+*.tar
+docker-compose.override.yml
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+.cache/
+
+# OS generated
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+
+# Project specific
+response_store.json
+calibration_data.json
+*.sqlite
+*.db

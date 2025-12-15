@@ -1,0 +1,225 @@
+# =============================================================================
+# LLM Reliability Observatory - Service Level Objectives (SLOs)
+# =============================================================================
+# 
+# These SLOs define the reliability targets for the LLM Observatory.
+# They are based on calibration metrics, not just traditional availability.
+#
+# Key Innovation: Calibration-based SLOs
+# Traditional SLOs: "99.9% availability"
+# Our SLOs: "95% of high-confidence predictions are correct"
+# =============================================================================
+
+slos:
+  # ===========================================================================
+  # SLO 1: Calibration Health SLO
+  # ===========================================================================
+  - name: "LLM Calibration Health"
+    description: |
+      Ensures the LLM's confidence scores remain reliable and meaningful.
+      When the model says "80% confident", it should be correct ~80% of the time.
+    type: metric
+    
+    # Target: ECE should stay below 0.10 for 99% of the time
+    sli:
+      numerator: "sum:llm.calibration.ece.below_threshold{service:llm-observatory,threshold:0.10}"
+      denominator: "sum:llm.calibration.ece.total{service:llm-observatory}"
+    
+    # Alternative SLI using thresholds
+    thresholds:
+      - target: 99.0
+        timeframe: "30d"
+        warning: 99.5
+      - target: 99.5
+        timeframe: "7d"
+        warning: 99.9
+    
+    tags:
+      - "service:llm-observatory"
+      - "team:ai-engineering"
+      - "slo_type:calibration"
+    
+    # Monitor-based SLO (practical implementation)
+    monitor_ids: []  # Add monitor IDs after creation
+    
+    groups:
+      - "env:production"
+      - "env:dev"
+
+  # ===========================================================================
+  # SLO 2: High-Confidence Accuracy SLO (Most Important!)
+  # ===========================================================================
+  - name: "High-Confidence Response Accuracy"
+    description: |
+      Critical SLO: When the model expresses HIGH confidence (>80%), 
+      it MUST be correct. High-confidence failures erode user trust.
+      
+      Target: 95% of high-confidence responses are actually correct.
+    type: metric
+    
+    sli:
+      # Successful: High confidence AND correct
+      numerator: "sum:llm.response.high_confidence_correct{service:llm-observatory}"
+      # Total: All high confidence responses
+      denominator: "sum:llm.response.high_confidence_total{service:llm-observatory}"
+    
+    thresholds:
+      - target: 95.0
+        timeframe: "30d"
+        warning: 97.0
+      - target: 97.0
+        timeframe: "7d"
+        warning: 98.0
+    
+    tags:
+      - "service:llm-observatory"
+      - "team:ai-engineering"
+      - "slo_type:accuracy"
+      - "critical:true"
+
+  # ===========================================================================
+  # SLO 3: Response Latency SLO
+  # ===========================================================================
+  - name: "LLM Response Latency"
+    description: |
+      99% of LLM responses complete within 5 seconds.
+      Users expect quick responses for a good experience.
+    type: metric
+    
+    sli:
+      numerator: "sum:llm.latency.ms.below_threshold{service:llm-observatory,threshold:5000}"
+      denominator: "sum:llm.latency.ms.count{service:llm-observatory}"
+    
+    thresholds:
+      - target: 99.0
+        timeframe: "30d"
+        warning: 99.5
+    
+    tags:
+      - "service:llm-observatory"
+      - "team:ai-engineering"
+      - "slo_type:latency"
+
+  # ===========================================================================
+  # SLO 4: Availability SLO
+  # ===========================================================================
+  - name: "LLM Observatory Availability"
+    description: |
+      The LLM Observatory API should be available 99.9% of the time.
+      Measured by successful HTTP responses (2xx, 3xx).
+    type: monitor
+    
+    thresholds:
+      - target: 99.9
+        timeframe: "30d"
+        warning: 99.95
+    
+    tags:
+      - "service:llm-observatory"
+      - "team:ai-engineering"
+      - "slo_type:availability"
+
+  # ===========================================================================
+  # SLO 5: Security Signal SLO
+  # ===========================================================================
+  - name: "Security Incident Free"
+    description: |
+      99.9% of requests should be free of security incidents 
+      (prompt injection, PII leakage).
+    type: metric
+    
+    sli:
+      numerator: "sum:llm.request.secure{service:llm-observatory}"
+      denominator: "sum:llm.request.total{service:llm-observatory}"
+    
+    thresholds:
+      - target: 99.9
+        timeframe: "30d"
+        warning: 99.95
+    
+    tags:
+      - "service:llm-observatory"
+      - "team:security"
+      - "slo_type:security"
+
+
+# =============================================================================
+# Service Level Indicators (SLIs) - Metric Definitions
+# =============================================================================
+slis:
+  calibration:
+    name: "Expected Calibration Error (ECE)"
+    description: "Measures alignment between confidence and accuracy"
+    metric: "llm.calibration.ece"
+    good_threshold: "< 0.05"
+    warning_threshold: "< 0.10"
+    critical_threshold: ">= 0.15"
+    unit: "ratio"
+    
+  high_confidence_accuracy:
+    name: "High-Confidence Accuracy Rate"
+    description: "Percentage of high-confidence (>80%) responses that are correct"
+    formula: "correct_high_conf / total_high_conf * 100"
+    good_threshold: ">= 95%"
+    warning_threshold: ">= 90%"
+    critical_threshold: "< 85%"
+    unit: "percentage"
+    
+  response_latency_p99:
+    name: "Response Latency P99"
+    description: "99th percentile of response latency"
+    metric: "llm.latency.ms.99percentile"
+    good_threshold: "< 3000ms"
+    warning_threshold: "< 5000ms"
+    critical_threshold: ">= 10000ms"
+    unit: "milliseconds"
+    
+  hallucination_rate:
+    name: "High-Confidence Failure Rate"
+    description: "Rate of confident but incorrect responses"
+    formula: "high_conf_failures / total_responses * 100"
+    good_threshold: "< 2%"
+    warning_threshold: "< 5%"
+    critical_threshold: ">= 10%"
+    unit: "percentage"
+
+  brier_score:
+    name: "Brier Score"
+    description: "Mean squared error between confidence and correctness"
+    metric: "llm.calibration.brier"
+    good_threshold: "< 0.15"
+    warning_threshold: "< 0.25"
+    critical_threshold: ">= 0.35"
+    unit: "ratio"
+
+
+# =============================================================================
+# Error Budget Policy
+# =============================================================================
+error_budget_policy:
+  calibration_health:
+    monthly_budget: 1.0  # 1% error budget (99% target)
+    burn_rate_alerts:
+      - name: "Fast Burn (2h)"
+        threshold: 14.4  # Burns monthly budget in 2 hours
+        severity: critical
+      - name: "Slow Burn (6h)"
+        threshold: 6.0   # Burns monthly budget in 6 hours
+        severity: warning
+    
+  high_confidence_accuracy:
+    monthly_budget: 5.0  # 5% error budget (95% target)
+    burn_rate_alerts:
+      - name: "Fast Burn (1h)"
+        threshold: 14.4
+        severity: critical
+      - name: "Slow Burn (4h)"
+        threshold: 6.0
+        severity: warning
+    
+  actions_on_budget_exhaustion:
+    - "Reduce model temperature to increase consistency"
+    - "Enable human-in-the-loop for high-stakes queries"
+    - "Fall back to more conservative response generation"
+    - "Increase confidence thresholds for auto-responses"
+

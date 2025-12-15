@@ -1,0 +1,354 @@
+# Datadog Workflow Automation Configurations
+# These workflows automate incident response for LLM calibration issues
+#
+# Reference: https://docs.datadoghq.com/actions/workflows/
+# Actions: https://docs.datadoghq.com/actions/action_interface/
+
+workflows:
+  # ============================================================================
+  # Workflow 1: Calibration Critical Auto-Response
+  # ============================================================================
+  - name: "LLM Calibration Critical - Auto Incident Response"
+    description: |
+      Automatically triggered when ECE exceeds critical threshold (0.15).
+      Creates incident, notifies team, and initiates investigation.
+    
+    trigger:
+      type: monitor
+      monitor_id: "{{calibration_critical_monitor_id}}"
+      
+    steps:
+      # Step 1: Create Incident
+      - name: create_incident
+        action: datadog.incident.create
+        inputs:
+          title: "🚨 LLM Calibration Critical - ECE={{trigger.value}}"
+          severity: "SEV-1"
+          commander: "ai-engineer-oncall"
+          customer_impact: |
+            **Impact:** LLM confidence scores are unreliable.
+            When model says "80% confident", it may not be correct 80% of the time.
+            User trust in AI recommendations is compromised.
+          detection_method: "Automated - ECE threshold exceeded"
+          timeline_items:
+            - "ECE exceeded critical threshold: {{trigger.value}}"
+            - "Monitor triggered at {{trigger.timestamp}}"
+        outputs:
+          incident_id: incident_id
+      
+      # Step 2: Notify Slack
+      - name: notify_slack
+        action: slack.message.send
+        inputs:
+          channel: "#llm-alerts"
+          message: |
+            🚨 *LLM CALIBRATION CRITICAL*
+            
+            *ECE:* {{trigger.value}}
+            *Status:* Model confidence scores are unreliable
+            *Incident:* <{{steps.create_incident.outputs.incident_url}}|View Incident>
+            
+            *What This Means:*
+            - When model says 90% confident, it's NOT actually right 90% of the time
+            - High-confidence hallucinations may be occurring
+            - User trust is at risk
+            
+            *Immediate Actions:*
+            1. Check recent response samples in dashboard
+            2. Review for prompt template changes
+            3. Consider enabling fallback responses
+            
+            @ai-engineer-oncall
+      
+      # Step 3: Query Recent High-Confidence Failures
+      - name: query_failures
+        action: datadog.logs.query
+        inputs:
+          query: "service:llm-observatory @high_confidence_failure:true"
+          time_range: "15m"
+          limit: 10
+        outputs:
+          log_results: recent_failures
+      
+      # Step 4: Add Analysis to Incident Timeline
+      - name: add_analysis
+        action: datadog.incident.add_timeline
+        inputs:
+          incident_id: "{{steps.create_incident.outputs.incident_id}}"
+          content: |
+            ## Automated Analysis
+            
+            **Recent High-Confidence Failures:** {{steps.query_failures.outputs.recent_failures|length}}
+            
+            **Sample Failures:**
+            {% for log in steps.query_failures.outputs.recent_failures[:5] %}
+            - Request: {{log.request_id}}
+              Confidence: {{log.confidence}}
+              Domain: {{log.domain}}
+            {% endfor %}
+            
+            **Dashboard:** [View Calibration Dashboard]({{dashboard_url}})
+      
+      # Step 5: Create Jira Ticket (optional)
+      - name: create_jira
+        action: jira.issue.create
+        condition: "{{trigger.value > 0.20}}"  # Only for severe cases
+        inputs:
+          project: "AI-OPS"
+          issue_type: "Incident"
+          summary: "[AUTO] LLM Calibration Critical - ECE={{trigger.value}}"
+          description: |
+            Automatically created due to LLM calibration alert.
+            
+            ECE: {{trigger.value}}
+            Incident: {{steps.create_incident.outputs.incident_url}}
+            Dashboard: {{dashboard_url}}
+            
+            This requires investigation and potential model retraining.
+          priority: "High"
+          labels:
+            - "llm-observability"
+            - "auto-generated"
+            - "calibration"
+  
+  # ============================================================================
+  # Workflow 2: High-Confidence Hallucination Cluster Response
+  # ============================================================================
+  - name: "High-Confidence Hallucination Cluster - Investigation"
+    description: |
+      Triggered when multiple high-confidence failures occur in short period.
+      Collects samples, creates case, and notifies team.
+    
+    trigger:
+      type: monitor
+      monitor_id: "{{high_conf_hallucination_monitor_id}}"
+    
+    steps:
+      # Step 1: Query Affected Requests
+      - name: get_affected_requests
+        action: datadog.logs.query
+        inputs:
+          query: "service:llm-observatory @confidence:>0.8 @is_correct:false"
+          time_range: "5m"
+          limit: 20
+        outputs:
+          log_results: affected_requests
+      
+      # Step 2: Create Case
+      - name: create_case
+        action: datadog.case.create
+        inputs:
+          title: "High-Confidence Hallucination Cluster - {{trigger.value}} failures"
+          description: |
+            ## Summary
+            {{trigger.value}} responses in the last 5 minutes had:
+            - Confidence > 0.8 (model was very confident)
+            - User feedback: INCORRECT
+            
+            ## Why This Is Critical
+            These are the MOST DANGEROUS failures:
+            - Users trust high-confidence responses
+            - Model is confidently spreading misinformation
+            
+            ## Affected Requests
+            {{steps.get_affected_requests.outputs.log_results|length}} requests identified
+            
+            See attached logs for details.
+          priority: "P2"
+          assignee: "ai-engineer-team"
+          status: "OPEN"
+          tags:
+            - "llm-observatory"
+            - "hallucination"
+            - "high-confidence-failure"
+        outputs:
+          case_id: case_id
+      
+      # Step 3: Notify via Slack
+      - name: notify_team
+        action: slack.message.send
+        inputs:
+          channel: "#llm-alerts"
+          message: |
+            ⚠️ *HIGH-CONFIDENCE HALLUCINATION CLUSTER*
+            
+            *Count:* {{trigger.value}} failures in 5 minutes
+            *Case:* <{{steps.create_case.outputs.case_url}}|View Case>
+            
+            *Pattern Analysis:*
+            - These responses had confidence > 0.8
+            - But user feedback marked them as INCORRECT
+            - This is the most dangerous failure mode
+            
+            *Investigation Required:*
+            1. Sample the affected responses
+            2. Look for patterns (domain, question type)
+            3. Check if model is hallucinating about specific topics
+      
+      # Step 4: Trigger Deeper Analysis (optional webhook to our backend)
+      - name: trigger_analysis
+        action: http.request
+        inputs:
+          method: POST
+          url: "{{backend_url}}/api/analyze-hallucinations"
+          headers:
+            Content-Type: "application/json"
+            Authorization: "Bearer {{api_key}}"
+          body:
+            case_id: "{{steps.create_case.outputs.case_id}}"
+            request_ids: "{{steps.get_affected_requests.outputs.log_results|map('request_id')}}"
+            trigger_value: "{{trigger.value}}"
+  
+  # ============================================================================
+  # Workflow 3: Security Alert Response
+  # ============================================================================
+  - name: "LLM Security Alert - Prompt Injection"
+    description: |
+      Triggered when prompt injection attempts exceed threshold.
+      Logs event, blocks IP if configured, and notifies security team.
+    
+    trigger:
+      type: monitor
+      monitor_id: "{{prompt_injection_monitor_id}}"
+    
+    steps:
+      # Step 1: Get Attack Details
+      - name: get_attack_logs
+        action: datadog.logs.query
+        inputs:
+          query: "service:llm-observatory @security.prompt_injection:true"
+          time_range: "10m"
+          limit: 50
+        outputs:
+          log_results: attack_logs
+      
+      # Step 2: Analyze Patterns
+      - name: analyze_patterns
+        action: datadog.transform
+        inputs:
+          data: "{{steps.get_attack_logs.outputs.log_results}}"
+          transform: |
+            {
+              "total_attempts": data|length,
+              "unique_ips": data|map('client_ip')|unique|length,
+              "top_patterns": data|map('injection_pattern')|groupby|sort(reverse=true)[:5]
+            }
+        outputs:
+          analysis: attack_analysis
+      
+      # Step 3: Create Security Case
+      - name: create_security_case
+        action: datadog.case.create
+        inputs:
+          title: "🔐 Prompt Injection Attack - {{trigger.value}} attempts"
+          description: |
+            ## Security Alert
+            {{trigger.value}} prompt injection attempts detected.
+            
+            ## Analysis
+            - Total attempts: {{steps.analyze_patterns.outputs.attack_analysis.total_attempts}}
+            - Unique IPs: {{steps.analyze_patterns.outputs.attack_analysis.unique_ips}}
+            
+            ## Top Patterns
+            {{steps.analyze_patterns.outputs.attack_analysis.top_patterns}}
+            
+            ## Recommended Actions
+            1. Review attack patterns
+            2. Update injection detection rules
+            3. Consider IP blocking if persistent
+          priority: "P1"
+          assignee: "security-team"
+          tags:
+            - "security"
+            - "prompt-injection"
+            - "llm-security"
+      
+      # Step 4: Notify Security Team
+      - name: notify_security
+        action: slack.message.send
+        inputs:
+          channel: "#security-alerts"
+          message: |
+            🔐 *PROMPT INJECTION ATTACK DETECTED*
+            
+            *Attempts:* {{trigger.value}} in 10 minutes
+            *Unique Sources:* {{steps.analyze_patterns.outputs.attack_analysis.unique_ips}}
+            
+            Case created for investigation.
+            @security-team
+
+  # ============================================================================
+  # Workflow 4: Daily Calibration Report
+  # ============================================================================
+  - name: "Daily LLM Calibration Report"
+    description: |
+      Scheduled daily report on LLM calibration health.
+      Summarizes ECE trends, failures, and recommendations.
+    
+    trigger:
+      type: schedule
+      cron: "0 9 * * *"  # 9 AM daily
+    
+    steps:
+      # Step 1: Query 24h Metrics
+      - name: get_daily_metrics
+        action: datadog.metrics.query
+        inputs:
+          queries:
+            - "avg:llm.calibration.ece{service:llm-observatory}.rollup(avg, 86400)"
+            - "max:llm.calibration.ece{service:llm-observatory}.rollup(max, 86400)"
+            - "sum:llm.hallucination.high_confidence{service:llm-observatory}.as_count().rollup(sum, 86400)"
+            - "sum:llm.security.prompt_injection{service:llm-observatory}.as_count().rollup(sum, 86400)"
+          time_range: "24h"
+        outputs:
+          metrics: daily_metrics
+      
+      # Step 2: Generate Report
+      - name: generate_report
+        action: datadog.transform
+        inputs:
+          data: "{{steps.get_daily_metrics.outputs.metrics}}"
+          transform: |
+            {
+              "avg_ece": data.queries[0].values|last,
+              "max_ece": data.queries[1].values|last,
+              "high_conf_failures": data.queries[2].values|last,
+              "security_events": data.queries[3].values|last,
+              "status": "healthy" if data.queries[0].values|last < 0.1 else ("warning" if data.queries[0].values|last < 0.15 else "critical")
+            }
+        outputs:
+          report: daily_report
+      
+      # Step 3: Post to Slack
+      - name: post_report
+        action: slack.message.send
+        inputs:
+          channel: "#llm-daily-reports"
+          message: |
+            📊 *Daily LLM Calibration Report*
+            
+            *Status:* {{steps.generate_report.outputs.daily_report.status|upper}}
+            
+            *Calibration Metrics:*
+            - Average ECE: {{steps.generate_report.outputs.daily_report.avg_ece|round(4)}}
+            - Peak ECE: {{steps.generate_report.outputs.daily_report.max_ece|round(4)}}
+            
+            *Reliability:*
+            - High-Confidence Failures: {{steps.generate_report.outputs.daily_report.high_conf_failures}}
+            
+            *Security:*
+            - Prompt Injection Attempts: {{steps.generate_report.outputs.daily_report.security_events}}
+            
+            <{{dashboard_url}}|View Full Dashboard>
+
+# Variables for workflow configuration
+variables:
+  dashboard_url: "https://app.datadoghq.com/dashboard/YOUR_DASHBOARD_ID"
+  backend_url: "https://YOUR_CLOUD_RUN_URL"
+  api_key: "{{secret.LLM_OBSERVATORY_API_KEY}}"
+  calibration_critical_monitor_id: "{{monitor.llm_calibration_critical}}"
+  high_conf_hallucination_monitor_id: "{{monitor.llm_hallucination_cluster}}"
+  prompt_injection_monitor_id: "{{monitor.llm_prompt_injection}}"
+
+
+

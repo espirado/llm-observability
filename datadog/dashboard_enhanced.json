@@ -1,0 +1,553 @@
+{
+  "title": "🔬 LLM Reliability Observatory - SLO & Calibration Dashboard",
+  "description": "Calibration-first LLM observability with SLOs, reliability metrics, and hallucination detection. Built with Google Cloud + Datadog.",
+  "widgets": [
+    {
+      "id": 1,
+      "definition": {
+        "title": "🎯 Reliability Overview",
+        "background_color": "vivid_blue",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "Calibration Health (ECE)",
+              "title_size": "16",
+              "title_align": "left",
+              "type": "query_value",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1"}],
+                  "conditional_formats": [
+                    {"comparator": "<", "value": 0.05, "palette": "white_on_green"},
+                    {"comparator": ">=", "value": 0.05, "palette": "white_on_yellow"},
+                    {"comparator": ">=", "value": 0.1, "palette": "white_on_red"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.calibration.ece{service:llm-observatory}",
+                      "aggregator": "last"
+                    }
+                  ]
+                }
+              ],
+              "autoscale": true,
+              "precision": 4,
+              "custom_unit": "ECE"
+            }
+          },
+          {
+            "definition": {
+              "title": "High-Conf Failures (Last Hour)",
+              "title_size": "16",
+              "title_align": "left",
+              "type": "query_value",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1"}],
+                  "conditional_formats": [
+                    {"comparator": "<=", "value": 0, "palette": "white_on_green"},
+                    {"comparator": ">", "value": 0, "palette": "white_on_yellow"},
+                    {"comparator": ">", "value": 5, "palette": "white_on_red"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "sum:llm.hallucination.high_confidence{service:llm-observatory}.as_count()",
+                      "aggregator": "sum"
+                    }
+                  ]
+                }
+              ],
+              "autoscale": true,
+              "precision": 0
+            }
+          },
+          {
+            "definition": {
+              "title": "Avg Accuracy",
+              "title_size": "16",
+              "title_align": "left",
+              "type": "query_value",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1 * 100"}],
+                  "conditional_formats": [
+                    {"comparator": ">=", "value": 90, "palette": "white_on_green"},
+                    {"comparator": ">=", "value": 80, "palette": "white_on_yellow"},
+                    {"comparator": "<", "value": 80, "palette": "white_on_red"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.response.accuracy{service:llm-observatory}",
+                      "aggregator": "avg"
+                    }
+                  ]
+                }
+              ],
+              "autoscale": true,
+              "precision": 1,
+              "custom_unit": "%"
+            }
+          },
+          {
+            "definition": {
+              "title": "P95 Latency",
+              "title_size": "16",
+              "title_align": "left",
+              "type": "query_value",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1"}],
+                  "conditional_formats": [
+                    {"comparator": "<", "value": 3000, "palette": "white_on_green"},
+                    {"comparator": ">=", "value": 3000, "palette": "white_on_yellow"},
+                    {"comparator": ">=", "value": 5000, "palette": "white_on_red"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.latency.ms.95percentile{service:llm-observatory}",
+                      "aggregator": "avg"
+                    }
+                  ]
+                }
+              ],
+              "autoscale": true,
+              "precision": 0,
+              "custom_unit": "ms"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "definition": {
+        "title": "📈 SLI Trends",
+        "background_color": "white",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "Expected Calibration Error (ECE) Over Time",
+              "title_size": "16",
+              "show_legend": true,
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [
+                    {"formula": "query1", "alias": "ECE"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.calibration.ece{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "line",
+                  "style": {"palette": "dog_classic", "line_type": "solid", "line_width": "thick"}
+                },
+                {
+                  "formulas": [
+                    {"formula": "query2", "alias": "MCE (Max Error)"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query2",
+                      "query": "avg:llm.calibration.mce{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "line",
+                  "style": {"palette": "warm", "line_type": "dashed"}
+                }
+              ],
+              "markers": [
+                {"value": "y = 0.15", "display_type": "error dashed", "label": "🚨 CRITICAL"},
+                {"value": "y = 0.10", "display_type": "warning dashed", "label": "⚠️ Warning"},
+                {"value": "y = 0.05", "display_type": "ok dashed", "label": "✅ Healthy"}
+              ]
+            }
+          },
+          {
+            "definition": {
+              "title": "Brier Score (Lower = Better)",
+              "title_size": "16",
+              "show_legend": true,
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1", "alias": "Brier Score"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.calibration.brier{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "area",
+                  "style": {"palette": "purple"}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "definition": {
+        "title": "🚨 High-Confidence Failures (The Dangerous Ones)",
+        "background_color": "vivid_orange",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "High-Confidence Failures Over Time",
+              "title_size": "16",
+              "show_legend": true,
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1", "alias": "Failures (conf > 80%, but wrong)"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "sum:llm.hallucination.high_confidence{service:llm-observatory}.as_count()"
+                    }
+                  ],
+                  "display_type": "bars",
+                  "style": {"palette": "warm"}
+                }
+              ],
+              "markers": [
+                {"value": "y = 10", "display_type": "error dashed", "label": "Alert Threshold"}
+              ]
+            }
+          },
+          {
+            "definition": {
+              "title": "Why High-Confidence Failures Matter",
+              "type": "note",
+              "content": "## 🎯 The Most Dangerous Pattern\n\n**High-Confidence Failures** are when:\n- Model confidence > 80%\n- Response is **WRONG**\n\n**Why it matters:**\n- Users **trust** confident responses\n- These spread misinformation\n- Traditional monitoring **misses** them\n\n**Our Innovation:**\nWe detect these BEFORE users see them.",
+              "background_color": "yellow",
+              "font_size": "14",
+              "text_align": "left",
+              "vertical_align": "top"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "definition": {
+        "title": "📊 Reliability Diagram Data",
+        "background_color": "gray",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "Confidence Distribution",
+              "title_size": "16",
+              "show_legend": true,
+              "type": "distribution",
+              "requests": [
+                {
+                  "query": {
+                    "data_source": "metrics",
+                    "name": "query1",
+                    "query": "avg:llm.confidence.score{service:llm-observatory} by {domain}"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "definition": {
+              "title": "Confidence by Domain",
+              "title_size": "16",
+              "type": "toplist",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1", "limit": {"count": 10, "order": "desc"}}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.confidence.score{service:llm-observatory} by {domain}",
+                      "aggregator": "avg"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "definition": {
+        "title": "⏱️ Performance Metrics",
+        "background_color": "vivid_green",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "Response Latency",
+              "title_size": "16",
+              "show_legend": true,
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1", "alias": "P50"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.latency.ms.median{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "line",
+                  "style": {"palette": "green"}
+                },
+                {
+                  "formulas": [{"formula": "query2", "alias": "P95"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query2",
+                      "query": "avg:llm.latency.ms.95percentile{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "line",
+                  "style": {"palette": "orange"}
+                },
+                {
+                  "formulas": [{"formula": "query3", "alias": "P99"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query3",
+                      "query": "avg:llm.latency.ms.99percentile{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "line",
+                  "style": {"palette": "red"}
+                }
+              ],
+              "markers": [
+                {"value": "y = 5000", "display_type": "error dashed", "label": "SLO Threshold (5s)"}
+              ]
+            }
+          },
+          {
+            "definition": {
+              "title": "Request Volume",
+              "title_size": "16",
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1", "alias": "Requests/min"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "sum:llm.confidence.score.count{service:llm-observatory}.as_rate()"
+                    }
+                  ],
+                  "display_type": "bars",
+                  "style": {"palette": "cool"}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "definition": {
+        "title": "🔐 Security Signals",
+        "background_color": "vivid_purple",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "Prompt Injection Attempts",
+              "title_size": "16",
+              "type": "query_value",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1"}],
+                  "conditional_formats": [
+                    {"comparator": "<=", "value": 0, "palette": "white_on_green"},
+                    {"comparator": ">", "value": 0, "palette": "white_on_red"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "sum:llm.security.prompt_injection{service:llm-observatory}.as_count()",
+                      "aggregator": "sum"
+                    }
+                  ]
+                }
+              ],
+              "precision": 0
+            }
+          },
+          {
+            "definition": {
+              "title": "PII Detected in Responses",
+              "title_size": "16",
+              "type": "query_value",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1"}],
+                  "conditional_formats": [
+                    {"comparator": "<=", "value": 0, "palette": "white_on_green"},
+                    {"comparator": ">", "value": 0, "palette": "white_on_red"}
+                  ],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "sum:llm.security.pii_detected{service:llm-observatory}.as_count()",
+                      "aggregator": "sum"
+                    }
+                  ]
+                }
+              ],
+              "precision": 0
+            }
+          },
+          {
+            "definition": {
+              "title": "Security Risk Score",
+              "title_size": "16",
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.security.risk_score{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "area",
+                  "style": {"palette": "purple"}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "definition": {
+        "title": "📋 System Status",
+        "background_color": "white",
+        "show_title": true,
+        "type": "group",
+        "layout_type": "ordered",
+        "widgets": [
+          {
+            "definition": {
+              "title": "Active Monitors",
+              "type": "manage_status",
+              "display_format": "countsAndList",
+              "color_preference": "text",
+              "hide_zero_counts": true,
+              "query": "service:llm-observatory",
+              "sort": "status,asc",
+              "show_last_triggered": true
+            }
+          },
+          {
+            "definition": {
+              "title": "Token Usage",
+              "title_size": "16",
+              "type": "timeseries",
+              "requests": [
+                {
+                  "formulas": [{"formula": "query1", "alias": "Prompt Tokens"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query1",
+                      "query": "avg:llm.tokens.prompt{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "bars"
+                },
+                {
+                  "formulas": [{"formula": "query2", "alias": "Completion Tokens"}],
+                  "queries": [
+                    {
+                      "data_source": "metrics",
+                      "name": "query2",
+                      "query": "avg:llm.tokens.completion{service:llm-observatory}"
+                    }
+                  ],
+                  "display_type": "bars"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "definition": {
+        "title": "📚 About This Dashboard",
+        "type": "note",
+        "content": "# 🔬 LLM Reliability Observatory\n\n## Calibration-First Observability\n\n**Traditional LLM Monitoring:**\n- ❌ Latency (doesn't catch hallucinations)\n- ❌ Error rate (hallucinations aren't \"errors\")\n- ❌ Token count (irrelevant to quality)\n\n**Our Approach:**\n- ✅ **ECE** - Is confidence meaningful?\n- ✅ **High-Confidence Failures** - The dangerous ones!\n- ✅ **Real-time alerting** - Before users see errors\n\n---\n\n## Key SLIs\n\n| SLI | Target | Current |\n|-----|--------|--------|\n| ECE | < 0.10 | Check above |\n| High-Conf Accuracy | > 95% | Check above |\n| P95 Latency | < 5s | Check above |\n\n---\n\n**Built for AI Accelerate Hackathon** 🚀\n*Google Cloud + Datadog*",
+        "background_color": "blue",
+        "font_size": "14",
+        "text_align": "left",
+        "vertical_align": "top"
+      }
+    }
+  ],
+  "template_variables": [
+    {"name": "service", "prefix": "service", "default": "llm-observatory"},
+    {"name": "env", "prefix": "env", "default": "*"},
+    {"name": "domain", "prefix": "domain", "default": "*"}
+  ],
+  "layout_type": "ordered",
+  "notify_list": [],
+  "tags": [
+    "team:ai-engineering",
+    "project:llm-observatory",
+    "hackathon:datadog-gcp",
+    "type:reliability"
+  ]
+}
+

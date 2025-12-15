@@ -1,0 +1,288 @@
+{
+  "title": "🔬 LLM Reliability Observatory - Full Dashboard",
+  "description": "Complete LLM observability dashboard with calibration metrics, reliability diagram, HaluGate detection, and response monitoring. Mirrors the internal UI.",
+  "layout_type": "free",
+  "widgets": [
+    {
+      "definition": {
+        "title": "🎯 ECE Calibration Gauge",
+        "title_size": "16",
+        "type": "query_value",
+        "requests": [{
+          "q": "avg:llm.calibration.ece{service:llm-observatory}",
+          "aggregator": "last",
+          "conditional_formats": [
+            {"comparator": "<", "value": 0.05, "palette": "white_on_green"},
+            {"comparator": ">=", "value": 0.05, "palette": "white_on_yellow"},
+            {"comparator": ">=", "value": 0.10, "palette": "white_on_orange"},
+            {"comparator": ">=", "value": 0.15, "palette": "white_on_red"}
+          ]
+        }],
+        "autoscale": false,
+        "precision": 4,
+        "custom_unit": "ECE"
+      },
+      "layout": {"x": 0, "y": 0, "width": 3, "height": 2}
+    },
+    {
+      "definition": {
+        "title": "📊 Total Samples",
+        "title_size": "16",
+        "type": "query_value",
+        "requests": [{
+          "q": "sum:llm.response.total{service:llm-observatory}",
+          "aggregator": "sum"
+        }],
+        "precision": 0,
+        "custom_unit": "samples"
+      },
+      "layout": {"x": 3, "y": 0, "width": 2, "height": 2}
+    },
+    {
+      "definition": {
+        "title": "✅ Accuracy",
+        "title_size": "16",
+        "type": "query_value",
+        "requests": [{
+          "q": "avg:llm.response.accuracy{service:llm-observatory} * 100",
+          "aggregator": "avg",
+          "conditional_formats": [
+            {"comparator": ">=", "value": 90, "palette": "white_on_green"},
+            {"comparator": ">=", "value": 80, "palette": "white_on_yellow"},
+            {"comparator": "<", "value": 80, "palette": "white_on_red"}
+          ]
+        }],
+        "precision": 1,
+        "custom_unit": "%"
+      },
+      "layout": {"x": 5, "y": 0, "width": 2, "height": 2}
+    },
+    {
+      "definition": {
+        "title": "⚠️ High-Conf Failures",
+        "title_size": "16",
+        "type": "query_value",
+        "requests": [{
+          "q": "sum:llm.hallucination.high_confidence{service:llm-observatory}.as_count()",
+          "aggregator": "sum",
+          "conditional_formats": [
+            {"comparator": "<=", "value": 0, "palette": "white_on_green"},
+            {"comparator": ">", "value": 0, "palette": "white_on_yellow"},
+            {"comparator": ">", "value": 5, "palette": "white_on_red"}
+          ]
+        }],
+        "precision": 0
+      },
+      "layout": {"x": 7, "y": 0, "width": 2, "height": 2}
+    },
+    {
+      "definition": {
+        "title": "🔬 HaluGate Contradictions",
+        "title_size": "16",
+        "type": "query_value",
+        "requests": [{
+          "q": "sum:llm.halugate.contradiction{service:llm-observatory}.as_count()",
+          "aggregator": "sum",
+          "conditional_formats": [
+            {"comparator": "<=", "value": 0, "palette": "white_on_green"},
+            {"comparator": ">", "value": 0, "palette": "white_on_red"}
+          ]
+        }],
+        "precision": 0
+      },
+      "layout": {"x": 9, "y": 0, "width": 2, "height": 2}
+    },
+    {
+      "definition": {
+        "title": "⏱️ Avg Latency",
+        "title_size": "16",
+        "type": "query_value",
+        "requests": [{
+          "q": "avg:llm.latency.ms{service:llm-observatory}",
+          "aggregator": "avg",
+          "conditional_formats": [
+            {"comparator": "<", "value": 3000, "palette": "white_on_green"},
+            {"comparator": ">=", "value": 3000, "palette": "white_on_yellow"},
+            {"comparator": ">=", "value": 5000, "palette": "white_on_red"}
+          ]
+        }],
+        "precision": 0,
+        "custom_unit": "ms"
+      },
+      "layout": {"x": 11, "y": 0, "width": 1, "height": 2}
+    },
+    {
+      "definition": {
+        "title": "📈 Reliability Diagram - Confidence vs Accuracy (ECE/MCE/Brier)",
+        "title_size": "16",
+        "show_legend": true,
+        "legend_layout": "horizontal",
+        "legend_columns": ["avg", "min", "max", "value"],
+        "type": "timeseries",
+        "requests": [
+          {
+            "q": "avg:llm.calibration.ece{service:llm-observatory}",
+            "display_type": "line",
+            "style": {"palette": "cool", "line_type": "solid", "line_width": "thick"}
+          },
+          {
+            "q": "avg:llm.calibration.mce{service:llm-observatory}",
+            "display_type": "line",
+            "style": {"palette": "warm", "line_type": "dashed", "line_width": "normal"}
+          },
+          {
+            "q": "avg:llm.calibration.brier{service:llm-observatory}",
+            "display_type": "line",
+            "style": {"palette": "purple", "line_type": "dotted", "line_width": "normal"}
+          }
+        ],
+        "yaxis": {"min": "0", "max": "0.5"},
+        "markers": [
+          {"value": "y = 0.15", "display_type": "error dashed", "label": "🚨 CRITICAL (0.15)"},
+          {"value": "y = 0.10", "display_type": "warning dashed", "label": "⚠️ Warning (0.10)"},
+          {"value": "y = 0.05", "display_type": "ok dashed", "label": "✅ Healthy (0.05)"}
+        ]
+      },
+      "layout": {"x": 0, "y": 2, "width": 6, "height": 4}
+    },
+    {
+      "definition": {
+        "title": "📊 Confidence Distribution",
+        "title_size": "16",
+        "show_legend": true,
+        "type": "distribution",
+        "requests": [{
+          "q": "avg:llm.confidence.score{service:llm-observatory}"
+        }]
+      },
+      "layout": {"x": 6, "y": 2, "width": 6, "height": 4}
+    },
+    {
+      "definition": {
+        "title": "🚨 High-Confidence Failures Over Time (The Dangerous Ones!)",
+        "title_size": "16",
+        "show_legend": true,
+        "type": "timeseries",
+        "requests": [
+          {
+            "q": "sum:llm.hallucination.high_confidence{service:llm-observatory}.as_count()",
+            "display_type": "bars",
+            "style": {"palette": "warm"}
+          }
+        ],
+        "markers": [
+          {"value": "y = 10", "display_type": "error dashed", "label": "Alert Threshold"}
+        ]
+      },
+      "layout": {"x": 0, "y": 6, "width": 6, "height": 3}
+    },
+    {
+      "definition": {
+        "title": "🔬 HaluGate Detection Breakdown",
+        "title_size": "16",
+        "show_legend": true,
+        "type": "timeseries",
+        "requests": [
+          {
+            "q": "sum:llm.halugate.contradiction{service:llm-observatory}.as_count()",
+            "display_type": "bars",
+            "style": {"palette": "warm"}
+          },
+          {
+            "q": "sum:llm.halugate.neutral{service:llm-observatory}.as_count()",
+            "display_type": "bars",
+            "style": {"palette": "orange"}
+          }
+        ]
+      },
+      "layout": {"x": 6, "y": 6, "width": 6, "height": 3}
+    },
+    {
+      "definition": {
+        "title": "⏱️ Response Latency",
+        "title_size": "16",
+        "show_legend": true,
+        "type": "timeseries",
+        "requests": [
+          {
+            "q": "avg:llm.latency.ms{service:llm-observatory}",
+            "display_type": "line",
+            "style": {"palette": "green", "line_width": "normal"}
+          }
+        ],
+        "markers": [
+          {"value": "y = 5000", "display_type": "error dashed", "label": "SLO Threshold (5s)"}
+        ]
+      },
+      "layout": {"x": 0, "y": 9, "width": 4, "height": 3}
+    },
+    {
+      "definition": {
+        "title": "🔐 Security Signals",
+        "title_size": "16",
+        "show_legend": true,
+        "type": "timeseries",
+        "requests": [
+          {
+            "q": "sum:llm.security.prompt_injection{service:llm-observatory}.as_count()",
+            "display_type": "bars",
+            "style": {"palette": "red"}
+          },
+          {
+            "q": "sum:llm.security.pii_detected{service:llm-observatory}.as_count()",
+            "display_type": "bars",
+            "style": {"palette": "purple"}
+          }
+        ]
+      },
+      "layout": {"x": 4, "y": 9, "width": 4, "height": 3}
+    },
+    {
+      "definition": {
+        "title": "🔔 Active Monitors",
+        "type": "manage_status",
+        "display_format": "countsAndList",
+        "color_preference": "text",
+        "hide_zero_counts": true,
+        "query": "service:llm-observatory",
+        "sort": "status,asc",
+        "show_last_triggered": true
+      },
+      "layout": {"x": 8, "y": 9, "width": 4, "height": 3}
+    },
+    {
+      "definition": {
+        "type": "note",
+        "content": "# 🔬 LLM Reliability Observatory\n\n## What This Dashboard Shows\n\n### Calibration Metrics\n- **ECE (Expected Calibration Error)**: Measures if confidence matches reality\n  - ECE < 0.05 = ✅ Excellent\n  - ECE < 0.10 = ⚠️ Good  \n  - ECE > 0.15 = 🚨 Critical\n\n- **MCE (Max Calibration Error)**: Worst bin error\n- **Brier Score**: Overall probability accuracy\n\n### High-Confidence Failures\nThe MOST DANGEROUS pattern:\n- Model confidence > 80%\n- Response is WRONG\n- Users trust these → misinformation!\n\n### HaluGate Detection\nToken-level hallucination detection:\n- **CONTRADICTION**: Claim conflicts with context\n- **NEUTRAL**: Claim not verifiable\n- **SUPPORTED**: Claim matches context\n\n---\n\n**API Endpoints:**\n- `POST /ask` - Query with confidence\n- `POST /feedback` - Mark correct/incorrect\n- `GET /calibration` - Get metrics\n- `POST /hallucination/check` - Check response\n\n**Built for AI Accelerate Hackathon**\n*Google Cloud + Datadog*",
+        "background_color": "vivid_blue",
+        "font_size": "12",
+        "text_align": "left",
+        "vertical_align": "top",
+        "show_tick": false,
+        "tick_pos": "50%",
+        "tick_edge": "left"
+      },
+      "layout": {"x": 0, "y": 12, "width": 6, "height": 5}
+    },
+    {
+      "definition": {
+        "type": "note",
+        "content": "# 🎯 SLO Targets\n\n| SLO | Target | Metric |\n|-----|--------|--------|\n| **Calibration** | ECE < 0.10 | 99% of time |\n| **High-Conf Accuracy** | > 95% correct | When conf > 80% |\n| **Latency** | < 5 seconds | P95 |\n| **Availability** | 99.9% | Uptime |\n| **Security** | 99.9% clean | No incidents |\n\n---\n\n## Key SLIs\n\n- **ECE**: `llm.calibration.ece`\n- **Accuracy**: `llm.response.accuracy`\n- **Latency P95**: `llm.latency.ms.95percentile`\n- **Errors**: `llm.response.error`\n\n---\n\n## Monitors Active\n\n1. Calibration Critical (ECE > 0.15)\n2. High-Confidence Hallucinations\n3. Latency SLO Breach\n4. Prompt Injection Attempts\n5. HaluGate Contradictions\n\n---\n\n## HaluGate Integration\n\nBased on [vLLM HaluGate](https://blog.vllm.ai/2025/12/14/halugate.html)\n\n- **Sentinel**: ~12ms (fact-check classification)\n- **Detector**: ~45ms (token-level detection)\n- **Explainer**: ~18ms (NLI explanation)\n- **Total**: 76-162ms overhead",
+        "background_color": "vivid_purple",
+        "font_size": "12",
+        "text_align": "left",
+        "vertical_align": "top",
+        "show_tick": false,
+        "tick_pos": "50%",
+        "tick_edge": "left"
+      },
+      "layout": {"x": 6, "y": 12, "width": 6, "height": 5}
+    }
+  ],
+  "template_variables": [
+    {"name": "service", "prefix": "service", "default": "llm-observatory"},
+    {"name": "env", "prefix": "env", "default": "*"}
+  ],
+  "notify_list": []
+}
+

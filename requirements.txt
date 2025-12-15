@@ -1,0 +1,25 @@
+# Core
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.5.3
+pydantic-settings==2.1.0
+
+# Google Cloud Platform (Full Stack)
+google-cloud-aiplatform>=1.38.0       # Vertex AI (Gemini)
+google-cloud-storage>=2.14.0          # Cloud Storage
+google-cloud-secret-manager>=2.17.0   # Secret Manager
+google-cloud-logging>=3.9.0           # Cloud Logging
+google-generativeai>=0.3.0            # Gemini API (fallback)
+
+# Datadog
+ddtrace==2.6.0                        # APM tracing
+datadog==0.49.1                       # Custom metrics
+
+# Utilities
+python-dotenv==1.0.0
+numpy==1.26.3
+httpx==0.26.0
+
+# Development
+pytest==7.4.4
+black==24.1.0

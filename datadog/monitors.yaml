@@ -1,0 +1,182 @@
+# Datadog Monitor Configurations
+# Import these via Datadog Terraform provider or manually create in UI
+
+monitors:
+  # Monitor 1: Calibration Critical
+  - name: "[LLM Observatory] Calibration Critical - ECE Threshold Exceeded"
+    type: metric alert
+    query: "avg(last_15m):avg:llm.calibration.ece{*} > 0.15"
+    message: |
+      🚨 **LLM Calibration Critical**
+      
+      Expected Calibration Error: {{value}}
+      
+      **What This Means:**
+      Model confidence scores are unreliable. When the model says "90% confident", 
+      it's NOT actually right 90% of the time. This is a CRITICAL observability gap.
+      
+      **Immediate Actions:**
+      1. Review recent responses in the dashboard
+      2. Check for prompt template changes
+      3. Look for model drift indicators
+      4. Consider enabling fallback responses
+      
+      **Dashboard:** {{dashboard_link}}
+      
+      @ai-engineer-team @slack-llm-alerts
+    
+    options:
+      thresholds:
+        critical: 0.15
+        warning: 0.10
+      notify_no_data: false
+      renotify_interval: 60
+      escalation_message: "ECE still critical after 1 hour. Escalating."
+    
+    tags:
+      - "team:ai-engineering"
+      - "severity:critical"
+      - "source:llm-observatory"
+    
+    priority: 1
+
+  # Monitor 2: High-Confidence Hallucination Cluster
+  - name: "[LLM Observatory] High-Confidence Hallucination Cluster"
+    type: metric alert
+    query: "sum(last_5m):sum:llm.hallucination.high_confidence{*} > 10"
+    message: |
+      ⚠️ **High-Confidence Hallucination Cluster Detected**
+      
+      {{value}} responses in the last 5 minutes were:
+      - Confidence > 0.8 (model was very confident)
+      - Factually incorrect (based on feedback or validation)
+      
+      **Why This Is Critical:**
+      These are the MOST DANGEROUS failures. Users trust high-confidence responses 
+      but they're wrong. This can lead to:
+      - Misinformation spread
+      - User trust erosion
+      - Potential liability issues
+      
+      **Investigation Steps:**
+      1. Check logs with tag `high_confidence_failure`
+      2. Look for patterns (specific domains, question types)
+      3. Review the reliability diagram for calibration drift
+      4. Sample and manually verify affected responses
+      
+      **Dashboard:** {{dashboard_link}}
+      
+      @ai-engineer-team
+    
+    options:
+      thresholds:
+        critical: 10
+        warning: 5
+      notify_no_data: false
+      evaluation_delay: 60
+    
+    tags:
+      - "team:ai-engineering"
+      - "severity:high"
+      - "source:llm-observatory"
+    
+    priority: 2
+
+  # Monitor 3: Calibration Warning (Early Detection)
+  - name: "[LLM Observatory] Calibration Drift Warning"
+    type: metric alert
+    query: "avg(last_30m):avg:llm.calibration.ece{*} > 0.08"
+    message: |
+      ⚠️ **Calibration Drift Detected**
+      
+      ECE is trending upward: {{value}}
+      
+      This is an early warning - calibration is degrading but not critical yet.
+      
+      **Actions:**
+      1. Monitor closely over the next hour
+      2. Review recent changes to prompts or models
+      3. Check if specific domains are affected
+      
+      @ai-engineer-team
+    
+    options:
+      thresholds:
+        warning: 0.08
+      notify_no_data: false
+    
+    tags:
+      - "team:ai-engineering"
+      - "severity:warning"
+      - "source:llm-observatory"
+    
+    priority: 3
+
+  # Monitor 4: Security - Prompt Injection Attempts
+  - name: "[LLM Observatory] Prompt Injection Attempts Detected"
+    type: metric alert
+    query: "sum(last_10m):sum:llm.security.prompt_injection{*} > 5"
+    message: |
+      🔐 **Prompt Injection Attempts Detected**
+      
+      {{value}} potential prompt injection attempts in the last 10 minutes.
+      
+      **What This Means:**
+      Someone may be trying to manipulate the LLM to bypass its instructions 
+      or extract sensitive information.
+      
+      **Actions:**
+      1. Review the flagged prompts in logs
+      2. Check if attacks are coming from specific users/IPs
+      3. Consider implementing additional input validation
+      4. Update prompt injection detection patterns if needed
+      
+      @security-team @ai-engineer-team
+    
+    options:
+      thresholds:
+        critical: 10
+        warning: 5
+    
+    tags:
+      - "team:security"
+      - "severity:high"
+      - "source:llm-observatory"
+    
+    priority: 2
+
+  # Monitor 5: Security - PII in Responses
+  - name: "[LLM Observatory] PII Detected in LLM Responses"
+    type: metric alert
+    query: "sum(last_15m):sum:llm.security.pii_detected{*} > 3"
+    message: |
+      🔐 **PII Detected in LLM Responses**
+      
+      {{value}} responses contained potential PII (SSN, credit card, email, etc.)
+      
+      **Risk:**
+      The LLM may be leaking sensitive information in its responses.
+      This could be a data privacy violation.
+      
+      **Immediate Actions:**
+      1. Review the flagged responses
+      2. Check if PII is from training data leak or user-provided context
+      3. Consider adding output filtering
+      4. Document for compliance
+      
+      @security-team @privacy-team
+    
+    options:
+      thresholds:
+        critical: 5
+        warning: 3
+    
+    tags:
+      - "team:security"
+      - "severity:critical"
+      - "source:llm-observatory"
+    
+    priority: 1
+
+
+
