@@ -23,7 +23,11 @@ COPY app/ ./app/
 # Set environment variables
 ENV PORT=8080
 ENV PYTHONUNBUFFERED=1
+
+# Datadog APM - Agentless mode (required for Cloud Run)
 ENV DD_TRACE_ENABLED=true
+ENV DD_TRACE_AGENT_URL=""
+ENV DD_TRACE_AGENTLESS_ENABLED=true
 ENV DD_LOGS_INJECTION=true
 ENV DD_SERVICE=llm-observatory
 ENV DD_ENV=production
