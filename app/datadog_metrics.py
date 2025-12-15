@@ -7,11 +7,24 @@ Sends custom metrics for:
 - Hallucination detection
 - Latency
 - Token usage
+
+Supports both:
+- DogStatsD (when Datadog Agent is available)
+- HTTP API (for serverless like Cloud Run)
 """
 import os
 import logging
+import time
+import requests
 from typing import Optional, Dict, List
-from datadog import initialize, statsd
+
+# Try to import statsd, but it's optional for API-only mode
+try:
+    from datadog import initialize, statsd
+    STATSD_AVAILABLE = True
+except ImportError:
+    STATSD_AVAILABLE = False
+    statsd = None
 
 logger = logging.getLogger(__name__)
 
@@ -83,28 +96,47 @@ class DatadogMetrics:
         env: Optional[str] = None
     ):
         # Get values from environment/config if not provided
-        api_key = api_key or os.getenv("DD_API_KEY")
-        app_key = app_key or os.getenv("DD_APP_KEY")
+        self._api_key = api_key or os.getenv("DD_API_KEY")
+        self._app_key = app_key or os.getenv("DD_APP_KEY")
+        self._site = os.getenv("DD_SITE", "datadoghq.com")
         
         self.service = service or os.getenv("DD_SERVICE", "llm-observatory")
         self.env = env or os.getenv("DD_ENV", "dev")
         self._initialized = False
+        self._use_api = False  # Use HTTP API instead of StatsD
         
-        if api_key:
-            try:
-                initialize(
-                    api_key=api_key,
-                    app_key=app_key,
-                    statsd_host=os.getenv("DD_AGENT_HOST", "localhost"),
-                    statsd_port=int(os.getenv("DD_DOGSTATSD_PORT", 8125))
-                )
+        # Check if we should use API mode (for serverless like Cloud Run)
+        use_api_mode = os.getenv("DD_API_MODE", "false").lower() in ("true", "1", "yes")
+        
+        if self._api_key:
+            if use_api_mode or not STATSD_AVAILABLE:
+                # Use HTTP API directly (for Cloud Run, Lambda, etc.)
+                self._use_api = True
                 self._initialized = True
+                self._metric_buffer = []
                 logger.info(
-                    f"Datadog metrics initialized: service={self.service}, "
-                    f"env={self.env}, site={os.getenv('DD_SITE', 'datadoghq.com')}"
+                    f"Datadog metrics (API mode): service={self.service}, "
+                    f"env={self.env}, site={self._site}"
                 )
-            except Exception as e:
-                logger.warning(f"Failed to initialize Datadog: {e}")
+            else:
+                # Try to use DogStatsD
+                try:
+                    initialize(
+                        api_key=self._api_key,
+                        app_key=self._app_key,
+                        statsd_host=os.getenv("DD_AGENT_HOST", "localhost"),
+                        statsd_port=int(os.getenv("DD_DOGSTATSD_PORT", 8125))
+                    )
+                    self._initialized = True
+                    logger.info(
+                        f"Datadog metrics (StatsD): service={self.service}, "
+                        f"env={self.env}, site={self._site}"
+                    )
+                except Exception as e:
+                    logger.warning(f"StatsD failed, falling back to API mode: {e}")
+                    self._use_api = True
+                    self._initialized = True
+                    self._metric_buffer = []
         else:
             logger.warning("No DD_API_KEY found. Metrics will be logged locally only.")
     
@@ -400,26 +432,65 @@ class DatadogMetrics:
     def _send_gauge(self, metric: str, value: float, tags: List[str]) -> None:
         """Send a gauge metric."""
         if self._initialized:
-            statsd.gauge(metric, value, tags=tags)
+            if self._use_api:
+                self._send_metric_api(metric, value, tags, metric_type=1)  # gauge
+            elif statsd:
+                statsd.gauge(metric, value, tags=tags)
         logger.debug(f"Gauge: {metric}={value}, tags={tags}")
     
     def _send_histogram(self, metric: str, value: float, tags: List[str]) -> None:
         """Send a histogram metric."""
         if self._initialized:
-            statsd.histogram(metric, value, tags=tags)
+            if self._use_api:
+                self._send_metric_api(metric, value, tags, metric_type=0)  # count as proxy
+            elif statsd:
+                statsd.histogram(metric, value, tags=tags)
         logger.debug(f"Histogram: {metric}={value}, tags={tags}")
     
     def _send_increment(self, metric: str, tags: List[str]) -> None:
         """Send a count increment."""
         if self._initialized:
-            statsd.increment(metric, tags=tags)
+            if self._use_api:
+                self._send_metric_api(metric, 1, tags, metric_type=0)  # count
+            elif statsd:
+                statsd.increment(metric, tags=tags)
         logger.debug(f"Increment: {metric}, tags={tags}")
     
     def _send_count(self, metric: str, value: int, tags: List[str]) -> None:
         """Send a count metric."""
         if self._initialized:
-            statsd.increment(metric, value=value, tags=tags)
+            if self._use_api:
+                self._send_metric_api(metric, value, tags, metric_type=0)  # count
+            elif statsd:
+                statsd.increment(metric, value=value, tags=tags)
         logger.debug(f"Count: {metric}={value}, tags={tags}")
+    
+    def _send_metric_api(self, metric: str, value: float, tags: List[str], metric_type: int = 0) -> None:
+        """Send metric directly via Datadog HTTP API (for serverless)."""
+        try:
+            payload = {
+                "series": [{
+                    "metric": metric,
+                    "type": metric_type,
+                    "points": [{"timestamp": int(time.time()), "value": value}],
+                    "tags": tags
+                }]
+            }
+            
+            response = requests.post(
+                f"https://api.{self._site}/api/v2/series",
+                headers={
+                    "DD-API-KEY": self._api_key,
+                    "Content-Type": "application/json"
+                },
+                json=payload,
+                timeout=5
+            )
+            
+            if response.status_code != 202:
+                logger.warning(f"Metric API failed: {response.status_code}")
+        except Exception as e:
+            logger.warning(f"Failed to send metric via API: {e}")
     
     def _send_service_check(
         self,
@@ -428,8 +499,9 @@ class DatadogMetrics:
         message: str = ""
     ) -> None:
         """Send a service check."""
-        if self._initialized:
-            statsd.service_check(name, status, message=message)
+        if self._initialized and not self._use_api:
+            if statsd:
+                statsd.service_check(name, status, message=message)
         
         status_names = {0: "OK", 1: "WARNING", 2: "CRITICAL", 3: "UNKNOWN"}
         logger.debug(f"Service check: {name}={status_names.get(status, 'UNKNOWN')}")
