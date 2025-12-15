@@ -169,6 +169,12 @@ class VertexAIClient:
         
         start_time = time.time()
         
+        # Check if DEMO_MODE is enabled (prevents actual API calls)
+        demo_mode = os.getenv("DEMO_MODE", "false").lower() in ("true", "1", "yes")
+        if demo_mode:
+            logger.info(f"🎭 DEMO_MODE: Using mock response for request {request_id}")
+            return self._mock_response(request_id, prompt, start_time)
+        
         # Use Google AI if available
         if self._use_google_ai and self._google_ai_model is not None:
             return self._generate_google_ai(request_id, prompt, start_time, temperature)

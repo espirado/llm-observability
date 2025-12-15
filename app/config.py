@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     # App
     app_name: str = "LLM Reliability Observatory"
     debug: bool = False
+    demo_mode: bool = True  # When True, uses mock responses (no Gemini API calls)
     
     # Google Cloud Platform
     gcp_project_id: str = ""
